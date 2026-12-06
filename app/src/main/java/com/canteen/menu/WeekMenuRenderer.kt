@@ -112,7 +112,7 @@ object WeekMenuRenderer {
                 if (isWeekend) "休息日 · 暂无菜单" else "暂无菜单数据",
                 15f,
                 R.color.text_secondary,
-                topMargin = 10
+                topMarginDp = 10
             ))
         } else {
             card.addView(buildText(
@@ -120,14 +120,14 @@ object WeekMenuRenderer {
                 menu.dishes.joinToString("\n") { "· $it" },
                 16f,
                 R.color.text_primary,
-                topMargin = 10,
+                topMarginDp = 10,
                 lineSpacingExtra = 6
             ))
             if (menu.soup.isNotBlank()) {
-                card.addView(buildText(context, "汤：${menu.soup}", 15f, R.color.soup_green, topMargin = 8))
+                card.addView(buildText(context, "汤：${menu.soup}", 15f, R.color.soup_green, topMarginDp = 8))
             }
             if (menu.staple.isNotBlank()) {
-                card.addView(buildText(context, "主食：${menu.staple}", 15f, R.color.text_secondary, topMargin = 4))
+                card.addView(buildText(context, "主食：${menu.staple}", 15f, R.color.text_secondary, topMarginDp = 4))
             }
         }
 
@@ -139,7 +139,7 @@ object WeekMenuRenderer {
         text: String,
         sizeSp: Float,
         colorRes: Int,
-        topMargin: Int,
+        topMarginDp: Int,
         lineSpacingExtra: Int = 0
     ): TextView {
         return TextView(context).apply {
@@ -151,7 +151,7 @@ object WeekMenuRenderer {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                topMargin = dp(context, topMargin)
+                topMargin = dp(context, topMarginDp)
             }
         }
     }
