@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -6,7 +8,7 @@ plugins {
 // 读取签名配置（若 keystore.properties 不存在则使用 debug 签名，保证可直接构建）
 val keystorePropsFile = rootProject.file("keystore.properties")
 val hasReleaseKeystore = keystorePropsFile.exists()
-val keystoreProps = java.util.Properties().apply {
+val keystoreProps = Properties().apply {
     if (hasReleaseKeystore) keystorePropsFile.inputStream().use { load(it) }
 }
 
