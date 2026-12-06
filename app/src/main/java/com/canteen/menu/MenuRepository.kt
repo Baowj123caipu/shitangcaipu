@@ -1,0 +1,168 @@
+package com.canteen.menu
+
+import android.content.Context
+import android.content.SharedPreferences
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+/**
+ * 菜单仓库：负责读取内置菜单数据、节假日配置，并提供工作日判断与菜单查询。
+ *
+ * 支持运行时覆盖：
+ *  - 菜单数据优先读取内部存储的 menu_override.json（由「更新菜单」写入），
+ *    其次读取 assets/menu.json 内置数据。
+ *  - 节假日配置优先读取 SharedPreferences 中用户自定义的日期，
+ *    其次读取 assets/holidays.json。
+ */
+class MenuRepository(private val context: Context) {
+
+    companion object {
+        const val PREFS = "menu_prefs"
+        const val KEY_MENU_OVERRIDE = "menu_override_json"
+        const val KEY_EXTRA_HOLIDAYS = "extra_holidays"
+        const val KEY_EXTRA_WORKDAYS = "extra_workdays"
+        const val KEY_NOTIFY_ENABLED = "notify_enabled"
+        const val KEY_NOTIFY_HOUR = "notify_hour"
+        const val KEY_NOTIFY_MINUTE = "notify_minute"
+        const val KEY_LAST_SENT_DATE = "last_sent_date"
+
+        val DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+
+        /** 默认通知时间 11:00 */
+        const val DEFAULT_HOUR = 11
+        const val DEFAULT_MINUTE = 0
+    }
+
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    // ---- 菜单数据 ----
+
+    /** 读取全部菜单（日期 -> DayMenu），优先运行时覆盖版本 */
+    fun loadMenu(): Map<String, DayMenu> {
+        val overrideJson = prefs.getString(KEY_MENU_OVERRIDE, null)
+        if (!overrideJson.isNullOrBlank()) {
+            return MenuData.parse(overrideJson)
+        }
+        return loadAsset("menu.json")?.let { MenuData.parse(it) } ?: emptyMap()
+    }
+
+    /** 查询某天菜单 */
+    fun menuFor(date: LocalDate): DayMenu? {
+        return loadMenu()[date.format(DATE_FMT)]
+    }
+
+    /** 写入运行时菜单覆盖（JSON 全文） */
+    fun saveMenuOverride(jsonText: String) {
+        prefs.edit().putString(KEY_MENU_OVERRIDE, jsonText).apply()
+    }
+
+    /** 清除运行时菜单覆盖，回退到内置数据 */
+    fun clearMenuOverride() {
+        prefs.edit().remove(KEY_MENU_OVERRIDE).apply()
+    }
+
+    // ---- 节假日配置 ----
+
+    private fun builtinHolidayConfig(): HolidayConfig {
+        return loadAsset("holidays.json")?.let { HolidayConfig.parse(it) }
+            ?: HolidayConfig()
+    }
+
+    /** 合并内置 + 用户自定义的节假日/补班日期 */
+    fun holidayConfig(): HolidayConfig {
+        val builtin = builtinHolidayConfig()
+        val extraHolidays = readStringSet(KEY_EXTRA_HOLIDAYS)
+        val extraWorkdays = readStringSet(KEY_EXTRA_WORKDAYS)
+        return HolidayConfig(
+            holidays = builtin.holidays + extraHolidays,
+            makeupWorkdays = builtin.makeupWorkdays + extraWorkdays
+        )
+    }
+
+    fun addHoliday(date: String) {
+        val set = readStringSet(KEY_EXTRA_HOLIDAYS).toMutableSet()
+        set.add(date)
+        prefs.edit().putStringSet(KEY_EXTRA_HOLIDAYS, set).apply()
+    }
+
+    fun removeHoliday(date: String) {
+        val set = readStringSet(KEY_EXTRA_HOLIDAYS).toMutableSet()
+        set.remove(date)
+        prefs.edit().putStringSet(KEY_EXTRA_HOLIDAYS, set).apply()
+    }
+
+    /** 整体覆盖用户自定义节假日集合（文本框编辑保存用） */
+    fun setUserHolidays(dates: Set<String>) {
+        prefs.edit().putStringSet(KEY_EXTRA_HOLIDAYS, dates).apply()
+    }
+
+    /** 仅用户自定义的节假日集合（不含内置） */
+    fun userHolidays(): Set<String> = readStringSet(KEY_EXTRA_HOLIDAYS)
+
+    fun addWorkday(date: String) {
+        val set = readStringSet(KEY_EXTRA_WORKDAYS).toMutableSet()
+        set.add(date)
+        prefs.edit().putStringSet(KEY_EXTRA_WORKDAYS, set).apply()
+    }
+
+    fun removeWorkday(date: String) {
+        val set = readStringSet(KEY_EXTRA_WORKDAYS).toMutableSet()
+        set.remove(date)
+        prefs.edit().putStringSet(KEY_EXTRA_WORKDAYS, set).apply()
+    }
+
+    // ---- 工作日判断（核心：周一~周五，排除节假日，纳入调休补班） ----
+
+    fun isNotifyWorkday(date: LocalDate): Boolean {
+        val cfg = holidayConfig()
+        val d = date.format(DATE_FMT)
+        // 调休补班日：优先视为需要推送
+        if (d in cfg.makeupWorkdays) return true
+        // 节假日：不推送
+        if (d in cfg.holidays) return false
+        // 常规：周一~周五推送
+        val dow = date.dayOfWeek
+        return dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY
+    }
+
+    // ---- 通知开关与时间 ----
+
+    fun isNotifyEnabled(): Boolean = prefs.getBoolean(KEY_NOTIFY_ENABLED, true)
+    fun setNotifyEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NOTIFY_ENABLED, enabled).apply()
+    }
+
+    fun notifyHour(): Int = prefs.getInt(KEY_NOTIFY_HOUR, DEFAULT_HOUR)
+    fun notifyMinute(): Int = prefs.getInt(KEY_NOTIFY_MINUTE, DEFAULT_MINUTE)
+    fun setNotifyTime(hour: Int, minute: Int) {
+        prefs.edit().putInt(KEY_NOTIFY_HOUR, hour).putInt(KEY_NOTIFY_MINUTE, minute).apply()
+    }
+
+    // ---- 当天已发送去重标记 ----
+
+    fun hasSentToday(date: LocalDate): Boolean {
+        return prefs.getString(KEY_LAST_SENT_DATE, null) == date.format(DATE_FMT)
+    }
+
+    fun markSent(date: LocalDate) {
+        prefs.edit().putString(KEY_LAST_SENT_DATE, date.format(DATE_FMT)).apply()
+    }
+
+    // ---- 工具 ----
+
+    private fun readStringSet(key: String): Set<String> =
+        prefs.getStringSet(key, emptySet()) ?: emptySet()
+
+    private fun loadAsset(name: String): String? {
+        return try {
+            val stream = context.assets.open(name)
+            BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+        } catch (e: Exception) {
+            null
+        }
+    }
+}

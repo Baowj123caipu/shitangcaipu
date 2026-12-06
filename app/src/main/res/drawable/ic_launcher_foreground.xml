@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 碗 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,44 L78,44 A24,24 0 0 1 54,68 A24,24 0 0 1 30,44 Z" />
+    <!-- 热气 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M50,26 C48,30 52,32 50,36 M56,24 C54,28 58,30 56,34 M62,26 C60,30 64,32 62,36"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2" />
+</vector>

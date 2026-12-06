@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">食堂菜单</string>
+    <string name="notification_channel_name">每日菜单通知</string>
+    <string name="notification_channel_desc">每个工作日上午 11:00 推送当天食堂菜单</string>
+    <string name="notification_title">今日食堂菜单</string>
+    <string name="notification_tap_hint">点按查看当天菜单详情</string>
+</resources>

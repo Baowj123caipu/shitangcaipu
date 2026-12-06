@@ -1,0 +1,20 @@
+# 强制 shell 脚本使用 LF 换行符，确保 Linux 云端（GitHub Actions）能正确执行 gradlew
+*.sh text eol=lf
+gradlew text eol=lf
+gradlew.bat text eol=crlf
+
+# 其余源码统一 LF，避免跨平台问题
+*.kt text eol=lf
+*.kts text eol=lf
+*.xml text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.properties text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# 二进制文件不做换行转换
+*.jar binary
+*.png binary
+*.jpg binary
+*.keystore binary
