@@ -7,8 +7,8 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /**
- * 菜单详情页：由通知点击打开，直达指定日期的菜单。
- * 支持通过 EXTRA_DATE 传入日期（默认当天）。
+ * 菜单详情页：由通知点击打开，按指定日期（默认当天）所在周，
+ * 展示周一至周日全部菜单，并高亮今天。
  */
 class MenuActivity : AppCompatActivity() {
 
@@ -25,7 +25,7 @@ class MenuActivity : AppCompatActivity() {
 
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        supportActionBar?.title = "菜单详情"
+        supportActionBar?.title = "本周菜单"
 
         val dateStr = intent.getStringExtra(EXTRA_DATE)
         val date = if (dateStr.isNullOrBlank()) {
@@ -47,34 +47,12 @@ class MenuActivity : AppCompatActivity() {
     }
 
     private fun render(date: LocalDate) {
+        val monday = date.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+        val sunday = monday.plusDays(6)
+
         val fmt = DateTimeFormatter.ofPattern("yyyy年MM月dd日")
-        binding.tvMenuDate.text = buildString {
-            append(date.format(fmt))
-            append(" ")
-            append(weekdayCn(date))
-        }
+        binding.tvMenuDate.text = "${monday.format(fmt)} — ${sunday.format(fmt)}"
 
-        val menu = MenuRepository(this).menuFor(date)
-        if (menu == null || menu.isEmpty) {
-            binding.tvMenuEmpty.visibility = android.view.View.VISIBLE
-            binding.tvMenuDishes.text = ""
-            binding.tvMenuSoup.text = ""
-            binding.tvMenuStaple.text = ""
-        } else {
-            binding.tvMenuEmpty.visibility = android.view.View.GONE
-            binding.tvMenuDishes.text = menu.dishes.joinToString("\n") { "· $it" }
-            binding.tvMenuSoup.text = if (menu.soup.isNotBlank()) "汤：${menu.soup}" else ""
-            binding.tvMenuStaple.text = if (menu.staple.isNotBlank()) "主食：${menu.staple}" else ""
-        }
-    }
-
-    private fun weekdayCn(date: LocalDate): String = when (date.dayOfWeek.value) {
-        1 -> "周一"
-        2 -> "周二"
-        3 -> "周三"
-        4 -> "周四"
-        5 -> "周五"
-        6 -> "周六"
-        else -> "周日"
+        WeekMenuRenderer.renderWeek(this, binding.weekContainer, date)
     }
 }

@@ -1,0 +1,161 @@
+package com.canteen.menu
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.content.ContextCompat
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
+
+/**
+ * 本周菜单渲染器：按某日期所在周，生成周一至周日七天的菜单卡片。
+ * 高亮今天（主题色边框 + 淡红背景 + 「今天」标签）。
+ */
+object WeekMenuRenderer {
+
+    fun weekdayCn(date: LocalDate): String = when (date.dayOfWeek.value) {
+        1 -> "周一"
+        2 -> "周二"
+        3 -> "周三"
+        4 -> "周四"
+        5 -> "周五"
+        6 -> "周六"
+        else -> "周日"
+    }
+
+    /** 向容器填充本周（以 anchor 所在周为准）七天的菜单卡片 */
+    fun renderWeek(context: Context, container: LinearLayout, anchor: LocalDate) {
+        val monday = anchor.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val repo = MenuRepository(context)
+        val allMenu = repo.loadMenu()
+        val today = LocalDate.now()
+
+        container.removeAllViews()
+        for (i in 0..6) {
+            val d = monday.plusDays(i.toLong())
+            val dayMenu = allMenu[d.format(MenuRepository.DATE_FMT)]
+            container.addView(buildDayCard(context, d, dayMenu, d == today))
+        }
+    }
+
+    /** 构建单日菜单卡片；isToday 为 true 时高亮 */
+    fun buildDayCard(context: Context, date: LocalDate, menu: DayMenu?, isToday: Boolean): View {
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(context, 12)
+            }
+            setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14))
+            background = ContextCompat.getDrawable(
+                context,
+                if (isToday) R.drawable.day_card_bg_today else R.drawable.day_card_bg
+            )
+        }
+
+        // 头部：星期 + 日期 + 「今天」标签
+        val head = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val titleColor = if (isToday) R.color.primary else R.color.text_primary
+        val dayName = TextView(context).apply {
+            text = weekdayCn(date)
+            textSize = 16f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, titleColor))
+        }
+        val dateText = TextView(context).apply {
+            text = "  ${date.format(DateTimeFormatter.ofPattern("MM/dd"))}"
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+        }
+        head.addView(dayName)
+        head.addView(dateText)
+
+        if (isToday) {
+            val todayTag = TextView(context).apply {
+                text = "今天"
+                textSize = 12f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                setBackgroundColor(ContextCompat.getColor(context, R.color.primary))
+                setPadding(dp(context, 8), dp(context, 2), dp(context, 8), dp(context, 2))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginStart = dp(context, 10)
+                }
+            }
+            head.addView(todayTag)
+        }
+        card.addView(head)
+
+        // 内容：菜名列表 / 汤 / 主食；无数据时显示占位
+        val isWeekend = date.dayOfWeek == DayOfWeek.SATURDAY || date.dayOfWeek == DayOfWeek.SUNDAY
+        if (menu == null || menu.isEmpty) {
+            card.addView(buildText(
+                context,
+                if (isWeekend) "休息日 · 暂无菜单" else "暂无菜单数据",
+                15f,
+                R.color.text_secondary,
+                topMargin = 10
+            ))
+        } else {
+            card.addView(buildText(
+                context,
+                menu.dishes.joinToString("\n") { "· $it" },
+                16f,
+                R.color.text_primary,
+                topMargin = 10,
+                lineSpacingExtra = 6
+            ))
+            if (menu.soup.isNotBlank()) {
+                card.addView(buildText(context, "汤：${menu.soup}", 15f, R.color.soup_green, topMargin = 8))
+            }
+            if (menu.staple.isNotBlank()) {
+                card.addView(buildText(context, "主食：${menu.staple}", 15f, R.color.text_secondary, topMargin = 4))
+            }
+        }
+
+        return card
+    }
+
+    private fun buildText(
+        context: Context,
+        text: String,
+        sizeSp: Float,
+        colorRes: Int,
+        topMargin: Int,
+        lineSpacingExtra: Int = 0
+    ): TextView {
+        return TextView(context).apply {
+            this.text = text
+            textSize = sizeSp
+            if (lineSpacingExtra > 0) setLineSpacing(dp(context, lineSpacingExtra).toFloat(), 1f)
+            setTextColor(ContextCompat.getColor(context, colorRes))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(context, topMargin)
+            }
+        }
+    }
+
+    private fun dp(context: Context, v: Int): Int =
+        (v * context.resources.displayMetrics.density).toInt()
+}

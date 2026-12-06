@@ -17,7 +17,7 @@
             android:layout_height="?attr/actionBarSize"
             android:background="@color/primary"
             android:titleTextColor="@android:color/white"
-            app:title="菜单详情" />
+            app:title="本周菜单" />
 
         <TextView
             android:id="@+id/tvMenuDate"
@@ -28,59 +28,13 @@
             android:textStyle="bold"
             android:textColor="@color/primary" />
 
-        <com.google.android.material.card.MaterialCardView
+        <!-- 周一至周日七天菜单卡片容器，由代码动态填充 -->
+        <LinearLayout
+            android:id="@+id/weekContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            app:cardBackgroundColor="@color/card_bg"
-            app:cardCornerRadius="12dp"
-            app:cardElevation="2dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="20dp">
-
-                <TextView
-                    android:id="@+id/tvMenuDishes"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text=""
-                    android:textSize="17sp"
-                    android:lineSpacingExtra="8dp"
-                    android:textColor="@color/text_primary" />
-
-                <TextView
-                    android:id="@+id/tvMenuSoup"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text=""
-                    android:textSize="16sp"
-                    android:textColor="@color/soup_green" />
-
-                <TextView
-                    android:id="@+id/tvMenuStaple"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text=""
-                    android:textSize="16sp"
-                    android:textColor="@color/text_secondary" />
-
-                <TextView
-                    android:id="@+id/tvMenuEmpty"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="该日期暂无菜单数据"
-                    android:textSize="16sp"
-                    android:textColor="@color/text_secondary"
-                    android:visibility="gone" />
-
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+            android:orientation="vertical" />
 
     </LinearLayout>
 </ScrollView>

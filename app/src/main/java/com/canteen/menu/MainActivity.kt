@@ -17,7 +17,6 @@ import java.time.format.DateTimeFormatter
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
-    private lateinit var repo: MenuRepository
 
     // 通知权限申请回调（Android 13+）
     private val notificationPermissionLauncher =
@@ -35,11 +34,10 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        repo = MenuRepository(this)
 
         setupViews()
         requestNotificationPermissionIfNeeded()
-        renderTodayMenu()
+        renderWeekMenu()
 
         // 确保定时任务已调度（幂等）
         MenuScheduler.scheduleDailyNotification(this)
@@ -54,26 +52,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderTodayMenu() {
+    private fun renderWeekMenu() {
         val today = LocalDate.now()
         binding.tvTodayDate.text = buildString {
             append(today.format(DateTimeFormatter.ofPattern("yyyy年MM月dd日")))
             append(" ")
-            append(weekdayCn(today))
+            append(WeekMenuRenderer.weekdayCn(today))
         }
 
-        val menu = repo.menuFor(today)
-        if (menu == null || menu.isEmpty) {
-            binding.tvEmpty.visibility = android.view.View.VISIBLE
-            binding.tvDishes.text = ""
-            binding.tvSoup.text = ""
-            binding.tvStaple.text = ""
-        } else {
-            binding.tvEmpty.visibility = android.view.View.GONE
-            binding.tvDishes.text = menu.dishes.joinToString("\n") { "· $it" }
-            binding.tvSoup.text = if (menu.soup.isNotBlank()) "汤：${menu.soup}" else ""
-            binding.tvStaple.text = if (menu.staple.isNotBlank()) "主食：${menu.staple}" else ""
-        }
+        // 按当前日期所在周展示周一至周日全部菜单，并高亮今天
+        WeekMenuRenderer.renderWeek(this, binding.weekContainer, today)
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -104,15 +92,5 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("取消", null)
         builder.show()
-    }
-
-    private fun weekdayCn(date: LocalDate): String = when (date.dayOfWeek.value) {
-        1 -> "周一"
-        2 -> "周二"
-        3 -> "周三"
-        4 -> "周四"
-        5 -> "周五"
-        6 -> "周六"
-        else -> "周日"
     }
 }
