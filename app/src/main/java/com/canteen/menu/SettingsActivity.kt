@@ -47,7 +47,7 @@ class SettingsActivity : AppCompatActivity() {
         binding.swNotify.setOnCheckedChangeListener { _, checked ->
             repo.setNotifyEnabled(checked)
             if (checked) {
-                MenuScheduler.scheduleDailyNotification(this)
+                MenuScheduler.rescheduleDailyNotification(this)
                 Toast.makeText(this, "通知已开启", Toast.LENGTH_SHORT).show()
             } else {
                 MenuScheduler.cancel(this)
@@ -63,10 +63,9 @@ class SettingsActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             repo.setNotifyTime(hour, minute)
-            // 重新调度，使新时间生效
-            MenuScheduler.cancel(this)
-            MenuScheduler.scheduleDailyNotification(this)
-            Toast.makeText(this, "通知时间已保存为 %02d:%02d".format(hour, minute), Toast.LENGTH_SHORT).show()
+            // 按新时间重新调度，确保准确触发
+            MenuScheduler.rescheduleDailyNotification(this)
+            Toast.makeText(this, "通知时间已保存为 %02d:%02d，将按时推送".format(hour, minute), Toast.LENGTH_SHORT).show()
         }
 
         binding.btnSaveHolidays.setOnClickListener {

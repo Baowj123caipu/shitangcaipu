@@ -12,22 +12,25 @@ import java.util.concurrent.TimeUnit
  *
  * 设计要点：
  * 1. 使用 WorkManager 的 PeriodicWorkRequest，最小重复周期为 15 分钟；
- *    为保证「每天 11:00 触发」，采用「每 15 分钟唤醒一次，仅在目标时间点真正发通知」的策略，
- *    这样即便系统延迟，也能在 11:00 后 15 分钟内补发，且满足系统对后台任务的最低间隔限制。
- * 2. WorkManager 天然支持设备重启后恢复调度（持久化在系统数据库中），无需额外处理；
- *    但为稳妥起见，仍注册 BootReceiver 在重启后主动 ensure 一次。
- * 3. 首次调度通过 initialDelay 对齐到下一个 11:00 附近。
+ *    为保证「用户设定的通知时间」准确触发，采用「每 15 分钟唤醒一次，仅在目标时间窗口真正发通知」的策略。
+ * 2. 通知时间完全由用户配置（MenuRepository 中的 notifyHour/notifyMinute），
+ *    本调度器不再写死任何固定时间，首次触发通过对齐用户设定时间点实现。
+ * 3. WorkManager 天然支持设备重启后恢复调度；BootReceiver 兜底 ensure。
+ * 4. 用户修改时间后调用 rescheduleDailyNotification 以新时间重新对齐。
  */
 object MenuScheduler {
 
     private const val WORK_NAME = "daily_menu_notification"
 
+    /** 按用户当前设定的通知时间调度（幂等） */
     fun scheduleDailyNotification(context: Context) {
-        // 计算到下一个「11:00 附近」的初始延迟，让首次触发尽早对齐目标时间
+        val repo = MenuRepository(context)
+        if (!repo.isNotifyEnabled()) return
+
         val now = Calendar.getInstance()
         val target = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 11)
-            set(Calendar.MINUTE, 0)
+            set(Calendar.HOUR_OF_DAY, repo.notifyHour())
+            set(Calendar.MINUTE, repo.notifyMinute())
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
@@ -44,6 +47,40 @@ object MenuScheduler {
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             WORK_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
+            request
+        )
+    }
+
+    /**
+     * 用户修改通知时间后调用：先取消旧任务，再按新时间重新调度。
+     * 使用 REPLACE 策略确保新 initialDelay 立即生效，而不是沿用旧的 15 分钟周期首触发。
+     */
+    fun rescheduleDailyNotification(context: Context) {
+        val repo = MenuRepository(context)
+        if (!repo.isNotifyEnabled()) {
+            cancel(context)
+            return
+        }
+
+        val now = Calendar.getInstance()
+        val target = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, repo.notifyHour())
+            set(Calendar.MINUTE, repo.notifyMinute())
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        if (!target.after(now)) {
+            target.add(Calendar.DAY_OF_YEAR, 1)
+        }
+        val initialDelayMs = target.timeInMillis - now.timeInMillis
+
+        val request = PeriodicWorkRequestBuilder<MenuNotifyWorker>(15, TimeUnit.MINUTES)
+            .setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)
+            .build()
+
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            WORK_NAME,
+            ExistingPeriodicWorkPolicy.REPLACE,
             request
         )
     }

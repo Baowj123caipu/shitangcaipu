@@ -48,4 +48,40 @@ object BatteryHelper {
             // ignore
         }
     }
+
+    /** 检测是否为华为/荣耀设备（鸿蒙 HarmonyOS / EMUI / MagicOS） */
+    fun isHuaweiOrHonor(): Boolean {
+        val manufacturer = android.os.Build.MANUFACTURER.lowercase()
+        val brand = android.os.Build.BRAND.lowercase()
+        return manufacturer.contains("huawei") ||
+            manufacturer.contains("honor") ||
+            brand.contains("huawei") ||
+            brand.contains("honor") ||
+            brand.contains("harmony")
+    }
+
+    /**
+     * 打开华为「应用启动管理」设置页。
+     * 华为各 ROM 的启动管理 Activity 不同且多为非公开接口，鸿蒙 NEXT 无标准自启动设置入口，
+     * 因此统一退化为打开应用详情页，由用户手动开启「自启动 / 允许后台活动」。
+     */
+    fun openHuaweiAutoLaunch(context: Context) {
+        try {
+            openAppSettings(context)
+        } catch (e: Exception) {
+            try {
+                context.startActivity(Intent(Settings.ACTION_SETTINGS))
+            } catch (e2: Exception) {
+                // ignore
+            }
+        }
+    }
+
+    /** 检测通知渠道是否被用户手动降级/关闭 */
+    fun isNotificationChannelDisabled(context: Context): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return false
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val channel = nm.getNotificationChannel(MenuApplication.CHANNEL_ID) ?: return false
+        return channel.importance == android.app.NotificationManager.IMPORTANCE_NONE
+    }
 }
