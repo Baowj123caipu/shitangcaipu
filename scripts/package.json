@@ -1,0 +1,9 @@
+{
+  "name": "canteen-push-notify",
+  "version": "1.0.0",
+  "private": true,
+  "description": "食堂菜谱 PWA Web Push 发送脚本",
+  "dependencies": {
+    "web-push": "^3.6.7"
+  }
+}
