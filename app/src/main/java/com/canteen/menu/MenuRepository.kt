@@ -23,6 +23,8 @@ class MenuRepository(private val context: Context) {
         const val PREFS = "menu_prefs"
         const val KEY_MENU_OVERRIDE = "menu_override_json"
         const val KEY_CLOUD_MENU = "cloud_menu_json"
+        const val KEY_CLOUD_CURRENT_WEEK = "cloud_current_week"
+        const val KEY_CLOUD_PUBLISHED_AT = "cloud_published_at"
         const val KEY_EXTRA_HOLIDAYS = "extra_holidays"
         const val KEY_EXTRA_WORKDAYS = "extra_workdays"
         const val KEY_NOTIFY_ENABLED = "notify_enabled"
@@ -68,9 +70,20 @@ class MenuRepository(private val context: Context) {
         cloud.current.forEach { (k, v) -> merged[k] = v }
         cloud.next.forEach { (k, v) -> merged[k] = v }
         val json = MenuData.toJson(merged)
-        prefs.edit().putString(KEY_CLOUD_MENU, json).apply()
+        prefs.edit()
+            .putString(KEY_CLOUD_MENU, json)
+            .putString(KEY_CLOUD_CURRENT_WEEK, cloud.currentWeek)
+            .putString(KEY_CLOUD_PUBLISHED_AT, cloud.publishedAt)
+            .apply()
         return merged
     }
+
+    /** 云端权威"本周"锚点（周一 yyyy-MM-dd）。员工网页端展示的正是这一周；
+        App 渲染必须以它为准，而非手机自然周，否则跨周/管理端发布非自然周时两端不一致。 */
+    fun cloudCurrentWeek(): String? = prefs.getString(KEY_CLOUD_CURRENT_WEEK, null)
+
+    /** 云端数据版本（publishedAt），用于判断缓存是否最新 */
+    fun cloudPublishedAt(): String? = prefs.getString(KEY_CLOUD_PUBLISHED_AT, null)
 
     /** 是否有云端缓存（用于判断是否曾成功拉取过云端菜单） */
     fun hasCloudCache(): Boolean = !prefs.getString(KEY_CLOUD_MENU, null).isNullOrBlank()
