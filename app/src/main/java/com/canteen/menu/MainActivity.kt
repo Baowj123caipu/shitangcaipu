@@ -17,6 +17,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.canteen.menu.databinding.ActivityMainBinding
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
@@ -29,6 +32,13 @@ class MainActivity : AppCompatActivity() {
     // 刷新锁：防止重复点击导致多次同步
     private var isRefreshing = false
     private var refreshAnimator: ObjectAnimator? = null
+
+    // 前台自动同步：定期静默拉取云端菜单，管理端保存后员工端无需手动刷新即可看到最新
+    private var autoSyncJob: Job? = null
+    companion object {
+        /** 前台自动同步间隔（毫秒）。与员工网页端 10 秒轮询对齐，取 12 秒略作错峰 */
+        const val AUTO_SYNC_INTERVAL_MS = 12_000L
+    }
 
     // 通知权限申请回调（Android 13+）
     private val notificationPermissionLauncher =
@@ -61,6 +71,15 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         // 从设置/系统页返回时，重新检查通知健康状态（用户可能刚开启权限）
         checkNotificationHealth()
+        // 切回前台立即静默同步一次：管理端在此期间可能已发布新菜单
+        lifecycleScope.launch { silentSyncMenu() }
+        startAutoSync()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // 页面不可见时停止轮询，省电
+        stopAutoSync()
     }
 
     private fun setupViews() {
@@ -75,6 +94,52 @@ class MainActivity : AppCompatActivity() {
         }
         binding.btnRefresh.setOnClickListener {
             refreshMenu()
+        }
+    }
+
+    /**
+     * 前台自动同步：启动定时轮询，静默拉取云端菜单。
+     * - 只在数据版本（publishedAt）变化时重绘，避免无谓刷新闪烁；
+     * - 拉取失败时保留当前缓存展示，不打扰用户，下一轮继续重试（同步失败自动恢复）。
+     */
+    private fun startAutoSync() {
+        if (autoSyncJob?.isActive == true) return
+        autoSyncJob = lifecycleScope.launch {
+            while (isActive) {
+                delay(AUTO_SYNC_INTERVAL_MS)
+                silentSyncMenu()
+            }
+        }
+    }
+
+    private fun stopAutoSync() {
+        autoSyncJob?.cancel()
+        autoSyncJob = null
+    }
+
+    /**
+     * 静默同步：拉取云端最新菜单，仅当数据版本变化时才重绘。
+     * 供 onResume 与定时轮询调用，全程无 Toast/无加载动画，不打扰用户。
+     * 必须在协程作用域内调用。
+     */
+    private suspend fun silentSyncMenu() {
+        if (isRefreshing) return
+        try {
+            val repo = MenuRepository(this@MainActivity)
+            // 记住拉取前的版本；拉取后比对，变化才重绘
+            val before = repo.cloudPublishedAt()
+            repo.refreshFromCloud()
+            val after = repo.cloudPublishedAt()
+            val dataChanged = before == null || after != before
+            if (dataChanged) {
+                WeekMenuRenderer.renderWeek(
+                    this@MainActivity,
+                    binding.weekContainer,
+                    WeekMenuRenderer.resolveAnchor(this@MainActivity)
+                )
+            }
+        } catch (e: Exception) {
+            // 静默失败：保留缓存内容，等待下一轮自动重试（同步失败自动恢复）
         }
     }
 
@@ -95,11 +160,11 @@ class MainActivity : AppCompatActivity() {
             try {
                 val repo = MenuRepository(this@MainActivity)
                 repo.refreshFromCloud()   // 拉取最新云端菜单并写入缓存
-                // 用最新数据重绘本周菜单
+                // 用云端权威锚点重绘（与员工网页端展示同一周）
                 WeekMenuRenderer.renderWeek(
                     this@MainActivity,
                     binding.weekContainer,
-                    LocalDate.now()
+                    WeekMenuRenderer.resolveAnchor(this@MainActivity)
                 )
                 Toast.makeText(this@MainActivity, "菜单已更新（与网页端同步）", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
@@ -142,10 +207,10 @@ class MainActivity : AppCompatActivity() {
             append(WeekMenuRenderer.weekdayCn(today))
         }
 
-        // 先按当前缓存渲染本周菜单（可能为内置/上次云端数据）
-        WeekMenuRenderer.renderWeek(this, binding.weekContainer, today)
+        // 先按当前缓存与云端锚点渲染（可能为内置/上次云端数据）
+        WeekMenuRenderer.renderCurrentWeek(this, binding.weekContainer)
 
-        // 再异步从云端拉取最新已发布菜单，成功后重绘，保证与网页端一致
+        // 再异步从云端拉取最新已发布菜单，成功后按云端锚点重绘，保证与网页端一致
         lifecycleScope.launch {
             WeekMenuRenderer.refreshWeekFromCloud(
                 this@MainActivity,
