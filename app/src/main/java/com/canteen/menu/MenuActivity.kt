@@ -2,7 +2,9 @@ package com.canteen.menu
 
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.canteen.menu.databinding.ActivityMenuBinding
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -53,6 +55,14 @@ class MenuActivity : AppCompatActivity() {
         val fmt = DateTimeFormatter.ofPattern("yyyy年MM月dd日")
         binding.tvMenuDate.text = "${monday.format(fmt)} — ${sunday.format(fmt)}"
 
+        // 先按缓存渲染，再异步从云端拉取最新菜单重绘（与网页端一致）
         WeekMenuRenderer.renderWeek(this, binding.weekContainer, date)
+        lifecycleScope.launch {
+            WeekMenuRenderer.refreshWeekFromCloud(
+                this@MenuActivity,
+                binding.weekContainer,
+                date
+            ) { /* 拉取失败保留缓存展示 */ }
+        }
     }
 }

@@ -27,8 +27,8 @@ import java.net.URL
  */
 object AppUpdater {
 
-    // TODO: 部署时把这里改成你的更新服务器地址（见 README「应用内更新配置」）
-    const val UPDATE_URL = "https://canteen-menu-91275.app.workbuddy.host/update/version.json"
+    // 更新源：Gitee 码云 raw 直链（国内移动网络直连稳定）
+    const val UPDATE_URL = "https://gitee.com/bao-wenjie-123/shitangcaipu/raw/master/version.json"
 
     private var downloading = false
 

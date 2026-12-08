@@ -22,6 +22,7 @@ class MenuRepository(private val context: Context) {
     companion object {
         const val PREFS = "menu_prefs"
         const val KEY_MENU_OVERRIDE = "menu_override_json"
+        const val KEY_CLOUD_MENU = "cloud_menu_json"
         const val KEY_EXTRA_HOLIDAYS = "extra_holidays"
         const val KEY_EXTRA_WORKDAYS = "extra_workdays"
         const val KEY_NOTIFY_ENABLED = "notify_enabled"
@@ -41,14 +42,38 @@ class MenuRepository(private val context: Context) {
 
     // ---- 菜单数据 ----
 
-    /** 读取全部菜单（日期 -> DayMenu），优先运行时覆盖版本 */
+    /**
+     * 读取全部菜单（日期 -> DayMenu）。
+     * 优先级：云端已发布菜单（最近一次拉取并缓存的，与网页端一致） > 运行时覆盖 > 内置 menu.json。
+     */
     fun loadMenu(): Map<String, DayMenu> {
+        val cloudJson = prefs.getString(KEY_CLOUD_MENU, null)
+        if (!cloudJson.isNullOrBlank()) {
+            return MenuData.parse(cloudJson)
+        }
         val overrideJson = prefs.getString(KEY_MENU_OVERRIDE, null)
         if (!overrideJson.isNullOrBlank()) {
             return MenuData.parse(overrideJson)
         }
         return loadAsset("menu.json")?.let { MenuData.parse(it) } ?: emptyMap()
     }
+
+    /**
+     * 从云端拉取最新已发布菜单，合并「本周 + 下周」后写入缓存，并返回合并结果。
+     * 拉取失败时保留旧缓存（若有）并抛异常，由调用方决定是否回退。
+     */
+    suspend fun refreshFromCloud(): Map<String, DayMenu> {
+        val cloud = MenuCloudClient.fetch()
+        val merged = LinkedHashMap<String, DayMenu>()
+        cloud.current.forEach { (k, v) -> merged[k] = v }
+        cloud.next.forEach { (k, v) -> merged[k] = v }
+        val json = MenuData.toJson(merged)
+        prefs.edit().putString(KEY_CLOUD_MENU, json).apply()
+        return merged
+    }
+
+    /** 是否有云端缓存（用于判断是否曾成功拉取过云端菜单） */
+    fun hasCloudCache(): Boolean = !prefs.getString(KEY_CLOUD_MENU, null).isNullOrBlank()
 
     /** 查询某天菜单 */
     fun menuFor(date: LocalDate): DayMenu? {

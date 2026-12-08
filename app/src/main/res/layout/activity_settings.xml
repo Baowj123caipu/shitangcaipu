@@ -70,6 +70,8 @@
                         android:inputType="number"
                         android:hint="时"
                         android:maxLength="2"
+                        android:textColor="@color/text_primary"
+                        android:textColorHint="@color/text_secondary"
                         android:textSize="14sp" />
 
                     <TextView
@@ -86,6 +88,8 @@
                         android:inputType="number"
                         android:hint="分"
                         android:maxLength="2"
+                        android:textColor="@color/text_primary"
+                        android:textColorHint="@color/text_secondary"
                         android:textSize="14sp" />
 
                     <Button
@@ -139,6 +143,8 @@
                     android:gravity="top"
                     android:inputType="textMultiLine"
                     android:hint="例如：\n2026-05-01\n2026-10-01"
+                    android:textColor="@color/text_primary"
+                    android:textColorHint="@color/text_secondary"
                     android:textSize="14sp" />
 
                 <Button

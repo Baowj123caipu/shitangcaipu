@@ -44,6 +44,27 @@ object WeekMenuRenderer {
         }
     }
 
+    /**
+     * 异步刷新：从云端拉取最新菜单，成功后重绘本周。
+     * 先展示当前缓存（可能为内置/上次云端），云端拉取成功后再更新为最新发布内容。
+     * 调用方需在协程作用域内调用，并传入 Main 调度器保证 UI 更新在线程内。
+     */
+    suspend fun refreshWeekFromCloud(
+        context: Context,
+        container: LinearLayout,
+        anchor: LocalDate,
+        onError: (String) -> Unit = {}
+    ) {
+        val repo = MenuRepository(context)
+        try {
+            repo.refreshFromCloud()
+        } catch (e: Exception) {
+            onError(e.message ?: "网络错误")
+            return
+        }
+        renderWeek(context, container, anchor)
+    }
+
     /** 构建单日菜单卡片；isToday 为 true 时高亮 */
     fun buildDayCard(context: Context, date: LocalDate, menu: DayMenu?, isToday: Boolean): View {
         val card = LinearLayout(context).apply {

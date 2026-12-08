@@ -10,7 +10,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.canteen.menu.databinding.ActivityMainBinding
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -71,8 +73,17 @@ class MainActivity : AppCompatActivity() {
             append(WeekMenuRenderer.weekdayCn(today))
         }
 
-        // 按当前日期所在周展示周一至周日全部菜单，并高亮今天
+        // 先按当前缓存渲染本周菜单（可能为内置/上次云端数据）
         WeekMenuRenderer.renderWeek(this, binding.weekContainer, today)
+
+        // 再异步从云端拉取最新已发布菜单，成功后重绘，保证与网页端一致
+        lifecycleScope.launch {
+            WeekMenuRenderer.refreshWeekFromCloud(
+                this@MainActivity,
+                binding.weekContainer,
+                today
+            ) { /* 拉取失败时保留当前缓存展示，不打扰用户 */ }
+        }
     }
 
     private fun requestNotificationPermissionIfNeeded() {

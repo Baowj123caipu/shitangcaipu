@@ -39,6 +39,13 @@ class MenuNotifyWorker(
         // 去重：当天已发送则跳过
         if (repo.hasSentToday(today)) return Result.success()
 
+        // 尝试从云端刷新一次最新菜单，失败则回退到本地缓存（保证通知内容与网页端一致）
+        try {
+            repo.refreshFromCloud()
+        } catch (e: Exception) {
+            // 拉取失败时沿用缓存，不阻断通知
+        }
+
         MenuNotifier.notifyTodayMenu(applicationContext, today)
         repo.markSent(today)
         return Result.success()

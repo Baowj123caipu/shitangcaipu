@@ -53,6 +53,32 @@ object MenuData {
         }
         return map
     }
+
+    /** 将「日期 -> 当日菜单」映射序列化为与 menu.json 相同结构的 JSON（用于缓存） */
+    fun toJson(map: Map<String, DayMenu>): String {
+        val root = JSONObject()
+        val weeks = JSONArray()
+        // 按日期排序，保证稳定输出
+        val sortedDates = map.keys.sorted()
+        val weekObj = JSONObject()
+        weekObj.put("monday", sortedDates.firstOrNull() ?: "")
+        val days = JSONArray()
+        for (date in sortedDates) {
+            val dm = map[date] ?: continue
+            val d = JSONObject()
+            d.put("date", date)
+            val dishesArr = JSONArray()
+            dm.dishes.forEach { dishesArr.put(it) }
+            d.put("dishes", dishesArr)
+            d.put("soup", dm.soup)
+            d.put("staple", dm.staple)
+            days.put(d)
+        }
+        weekObj.put("days", days)
+        weeks.put(weekObj)
+        root.put("weeks", weeks)
+        return root.toString()
+    }
 }
 
 /** 节假日配置：holidays 为不推送的日期，makeupWorkdays 为调休补班需推送的日期 */
