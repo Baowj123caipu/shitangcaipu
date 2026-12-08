@@ -1,0 +1,33 @@
+name: Push Menu Notification
+
+# 触发方式：
+#   1) 定时任务：每天 UTC 03:00（北京时间 11:00）推送当天菜单
+#   2) 手动触发：在 Actions 页面点 Run workflow，可随时补推
+# 说明：GitHub 定时任务可能有数分钟延迟，若到点未收到可手动触发一次。
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+jobs:
+  push:
+    name: Send Web Push to subscribers
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install web-push
+        run: npm install web-push --prefix scripts --silent
+
+      - name: Send notifications
+        env:
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+        run: node scripts/push-notify.js
