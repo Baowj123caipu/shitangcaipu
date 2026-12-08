@@ -44,13 +44,22 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # 6. 构建 release APK
-      #    本项目 build.gradle.kts 已配置：无 keystore.properties 时自动回退 debug 签名，
-      #    因此无需任何签名配置即可产出可安装的 app-release.apk
+      # 6. 还原固定 release 签名密钥（从 GitHub Secrets）
+      #    所有版本必须用同一把密钥签名，否则手机覆盖安装会报"签名不一致"
+      - name: Restore release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PROPS_B64: ${{ secrets.ANDROID_KEYSTORE_PROPS_B64 }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > release.keystore
+          echo "$KEYSTORE_PROPS_B64" | base64 -d > keystore.properties
+          ls -l release.keystore keystore.properties
+
+      # 7. 构建 release APK（使用上面的固定签名）
       - name: Build release APK
         run: ./gradlew assembleRelease --no-daemon
 
-      # 7. 上传 APK 到构建产物（可在 Actions 页面的 Artifacts 下载）
+      # 8. 上传 APK 到构建产物（可在 Actions 页面的 Artifacts 下载）
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
