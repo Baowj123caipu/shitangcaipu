@@ -12,6 +12,12 @@
     <!-- 应用内更新：安装 APK（Android 8.0+ 需用户授权「安装未知应用」） -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- 精确闹钟（每日菜单定时通知）。缺少这两条时，Android 12+ / 鸿蒙调用
+         setAlarmClock 会直接抛 SecurityException 导致启动闪退，必须声明。
+         USE_EXACT_ALARM 用于系统自动授予精确闹钟（自用分发场景）。 -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+
     <application
         android:name=".MenuApplication"
         android:allowBackup="true"

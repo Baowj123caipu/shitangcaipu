@@ -23,7 +23,7 @@ class MenuAlarmReceiver : BroadcastReceiver() {
         val app = context.applicationContext
 
         // 先续期：立即把闹钟调到下一天，避免处理耗时/异常导致明天没有闹钟
-        AlarmScheduler.schedule(app)
+        runCatching { AlarmScheduler.schedule(app) }
 
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
@@ -41,8 +41,10 @@ class MenuAlarmReceiver : BroadcastReceiver() {
                 }
                 MenuNotifier.notifyTodayMenu(app, today)
                 repo.markSent(today)
+            } catch (_: Exception) {
+                // 任何异常都不允许导致进程崩溃（广播接收器崩溃会被系统判定为应用异常）
             } finally {
-                pending.finish()
+                runCatching { pending.finish() }
             }
         }
     }

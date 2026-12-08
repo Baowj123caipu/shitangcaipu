@@ -11,9 +11,10 @@ class MenuApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        createNotificationChannel()
-        // 首次启动即确保定时任务已调度（幂等，重复调用不会叠加）
-        MenuScheduler.scheduleDailyNotification(this)
+        // 启动路径上的所有初始化都做异常隔离：
+        // 任何一步失败都不能让 App 启动即闪退（v1.4.0 曾因闹钟权限抛 SecurityException 崩溃）
+        runCatching { createNotificationChannel() }
+        runCatching { MenuScheduler.scheduleDailyNotification(this) }
     }
 
     private fun createNotificationChannel() {

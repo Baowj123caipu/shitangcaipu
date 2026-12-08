@@ -46,8 +46,8 @@ class MainActivity : AppCompatActivity() {
             if (!granted) {
                 Toast.makeText(this, "未授予通知权限，将无法收到每日菜单通知", Toast.LENGTH_LONG).show()
             } else {
-                // 授权后重新调度一次，确保任务在
-                MenuScheduler.scheduleDailyNotification(this)
+                // 授权后重新调度一次，确保任务在（异常兜底，避免崩溃）
+                runCatching { MenuScheduler.scheduleDailyNotification(this) }
                 Toast.makeText(this, "通知权限已开启", Toast.LENGTH_SHORT).show()
             }
         }
@@ -60,11 +60,11 @@ class MainActivity : AppCompatActivity() {
         setupViews()
         renderWeekMenu()
 
-        // 确保定时任务已调度（幂等）
-        MenuScheduler.scheduleDailyNotification(this)
+        // 确保定时任务已调度（幂等；内部已做异常兜底，不会影响启动）
+        runCatching { MenuScheduler.scheduleDailyNotification(this) }
 
         // 通知状态自检（鸿蒙升级后权限可能被重置）
-        checkNotificationHealth()
+        runCatching { checkNotificationHealth() }
     }
 
     override fun onResume() {

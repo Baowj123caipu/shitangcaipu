@@ -1,6 +1,6 @@
 {
-  "versionCode": 7,
-  "versionName": "1.4.0",
+  "versionCode": 8,
+  "versionName": "1.4.1",
   "apkUrl": "https://gitee.com/bao-wenjie-123/shitangcaipu/raw/master/menu-app-release.apk",
-  "changelog": "修复华为/鸿蒙手机到点收不到菜单通知的问题：通知改为系统精确闹钟定时，穿透省电与后台冻结，按设定时间准时提醒；修改通知时间后立即生效"
+  "changelog": "修复升级 1.4.0 后一点就闪退的问题（华为/鸿蒙）：补齐精确闹钟权限并对通知调度做全面异常兜底；通知定时保持系统闹钟方式，到点准时提醒"
 }

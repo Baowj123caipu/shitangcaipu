@@ -15,7 +15,8 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
             intent.action == "android.intent.action.QUICKBOOT_POWERON"
         ) {
-            MenuScheduler.scheduleDailyNotification(context)
+            // 异常兜底：开机广播里任何失败都不能导致系统提示应用异常
+            runCatching { MenuScheduler.scheduleDailyNotification(context) }
         }
     }
 }
