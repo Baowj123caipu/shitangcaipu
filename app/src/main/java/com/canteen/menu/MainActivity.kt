@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.widget.ProgressBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -13,6 +15,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.canteen.menu.databinding.ActivityMainBinding
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -201,10 +204,10 @@ class MainActivity : AppCompatActivity() {
                     .setTitle("发现新版本 ${info.versionName}")
                     .setMessage(
                         (if (info.changelog.isNotBlank()) "更新内容：\n${info.changelog}\n\n" else "") +
-                            "是否立即下载并安装？下载完成后会自动弹出系统安装界面。"
+                            "是否立即下载？下载完成后会提示你进行安装。"
                     )
                     .setPositiveButton("立即更新") { _, _ ->
-                        AppUpdater.downloadAndInstall(this, info)
+                        showDownloadProgress(info)
                     }
                     .setNegativeButton("取消", null)
                     .show()
@@ -218,5 +221,121 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "检查更新失败：$msg", Toast.LENGTH_LONG).show()
             }
         )
+    }
+
+    /**
+     * 显示下载进度对话框，实时反馈进度，下载完成后弹出「安装」提示。
+     * 支持取消下载；处理下载失败、网络中断、安装异常等场景。
+     */
+    private fun showDownloadProgress(info: AppUpdater.UpdateInfo) {
+        val progressView = layoutInflater.inflate(R.layout.dialog_update_progress, null)
+        val tvStatus = progressView.findViewById<TextView>(R.id.tvUpdateStatus)
+        val progressBar = progressView.findViewById<ProgressBar>(R.id.progressBar)
+        val tvPercent = progressView.findViewById<TextView>(R.id.tvUpdatePercent)
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(progressView)
+            .setCancelable(false)
+            .setNegativeButton("取消下载", null)
+            .create()
+
+        // 下载阶段不可通过返回键/点击外部关闭
+        dialog.setCanceledOnTouchOutside(false)
+
+        // 下载中状态（记录当前百分比，用于判断是否已开始）
+        var lastPercent = -1
+
+        dialog.show()
+
+        // 绑定「取消下载」按钮
+        val cancelBtn = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+        cancelBtn?.setOnClickListener {
+            AppUpdater.cancelDownload(this)
+            dialog.dismiss()
+            Toast.makeText(this, "已取消下载", Toast.LENGTH_SHORT).show()
+        }
+
+        AppUpdater.downloadApk(
+            this,
+            info,
+            listener = object : AppUpdater.DownloadListener {
+                override fun onStart() {
+                    tvStatus.text = "正在连接服务器…"
+                }
+
+                override fun onProgress(percent: Int, downloadedBytes: Long, totalBytes: Long) {
+                    if (percent != lastPercent) {
+                        lastPercent = percent
+                        progressBar.progress = percent
+                        tvPercent.text = "$percent%"
+                        val downloadedMb = downloadedBytes / (1024.0 * 1024.0)
+                        val totalMb = totalBytes / (1024.0 * 1024.0)
+                        tvStatus.text = String.format(
+                            "正在下载… %.1f MB / %.1f MB",
+                            downloadedMb, totalMb
+                        )
+                    }
+                }
+
+                override fun onComplete(apkFile: File) {
+                    progressBar.progress = 100
+                    tvPercent.text = "100%"
+                    tvStatus.text = "下载完成"
+                    dialog.dismiss()
+                    // 下载完成后，弹出「安装」提示，由用户点击安装
+                    promptInstall(apkFile, info)
+                }
+
+                override fun onError(message: String) {
+                    dialog.dismiss()
+                    if (message == "NEED_PERMISSION") {
+                        // 缺少「安装未知应用」权限，引导授权
+                        promptInstallPermission(info)
+                    } else {
+                        showDownloadError(message, info)
+                    }
+                }
+            }
+        )
+    }
+
+    /** 下载完成后提示用户安装 */
+    private fun promptInstall(apkFile: File, info: AppUpdater.UpdateInfo) {
+        AlertDialog.Builder(this)
+            .setTitle("下载完成")
+            .setMessage("新版本 ${info.versionName} 已下载完成，是否立即安装？")
+            .setPositiveButton("安装") { _, _ ->
+                try {
+                    AppUpdater.installApk(this, apkFile)
+                } catch (e: Exception) {
+                    Toast.makeText(this, e.message ?: "打开安装器失败", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("稍后", null)
+            .show()
+    }
+
+    /** 缺少「安装未知应用」权限时的引导 */
+    private fun promptInstallPermission(info: AppUpdater.UpdateInfo) {
+        AlertDialog.Builder(this)
+            .setTitle("需要授权")
+            .setMessage("安装新版本需要授予「安装未知应用」权限。请前往系统设置开启后，再重新点击「检查更新」。")
+            .setPositiveButton("去开启") { _, _ ->
+                AppUpdater.openInstallPermissionSettings(this)
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    /** 下载失败提示（含重试） */
+    private fun showDownloadError(message: String, info: AppUpdater.UpdateInfo) {
+        AlertDialog.Builder(this)
+            .setTitle("下载失败")
+            .setMessage(message + "\n\n请检查网络连接后重试。")
+            .setPositiveButton("重试") { _, _ ->
+                showDownloadProgress(info)
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 }
