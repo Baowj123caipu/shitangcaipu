@@ -1,10 +1,13 @@
 package com.canteen.menu
 
 import android.Manifest
+import android.animation.ObjectAnimator
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.animation.LinearInterpolator
+import android.widget.ImageButton
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -22,6 +25,10 @@ import java.time.format.DateTimeFormatter
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
+
+    // 刷新锁：防止重复点击导致多次同步
+    private var isRefreshing = false
+    private var refreshAnimator: ObjectAnimator? = null
 
     // 通知权限申请回调（Android 13+）
     private val notificationPermissionLauncher =
@@ -65,6 +72,65 @@ class MainActivity : AppCompatActivity() {
         }
         binding.btnCheckUpdate.setOnClickListener {
             checkUpdate()
+        }
+        binding.btnRefresh.setOnClickListener {
+            refreshMenu()
+        }
+    }
+
+    /**
+     * 手动刷新菜单：重新从云端（网页端数据源）拉取当前已发布菜单并更新展示。
+     * - 加锁：刷新期间禁用按钮 + 图标旋转，避免重复点击导致多次同步；
+     * - 加载状态：图标持续旋转，提示「正在刷新…」；
+     * - 失败提示：明确 Toast 错误原因，并恢复按钮可操作状态；
+     * - 无论成功失败，finally 中都恢复按钮与图标状态。
+     */
+    private fun refreshMenu() {
+        if (isRefreshing) return
+        isRefreshing = true
+        setRefreshUiState(true)
+        Toast.makeText(this, "正在刷新菜单…", Toast.LENGTH_SHORT).show()
+
+        lifecycleScope.launch {
+            try {
+                val repo = MenuRepository(this@MainActivity)
+                repo.refreshFromCloud()   // 拉取最新云端菜单并写入缓存
+                // 用最新数据重绘本周菜单
+                WeekMenuRenderer.renderWeek(
+                    this@MainActivity,
+                    binding.weekContainer,
+                    LocalDate.now()
+                )
+                Toast.makeText(this@MainActivity, "菜单已更新（与网页端同步）", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "刷新失败：${e.message ?: "网络错误"}，请检查网络后重试",
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                isRefreshing = false
+                setRefreshUiState(false)
+            }
+        }
+    }
+
+    /** 设置刷新按钮的加载状态：旋转动画 + 禁用点击 */
+    private fun setRefreshUiState(loading: Boolean) {
+        val btn: ImageButton = binding.btnRefresh
+        btn.isEnabled = !loading
+        btn.alpha = if (loading) 0.5f else 1.0f
+        if (loading) {
+            refreshAnimator = ObjectAnimator.ofFloat(btn, "rotation", 0f, 360f).apply {
+                duration = 1000L
+                repeatCount = ObjectAnimator.INFINITE
+                interpolator = LinearInterpolator()
+                start()
+            }
+        } else {
+            refreshAnimator?.cancel()
+            refreshAnimator = null
+            btn.rotation = 0f
         }
     }
 
