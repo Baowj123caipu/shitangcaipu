@@ -1,6 +1,6 @@
 {
-  "versionCode": 1,
-  "versionName": "1.0.0",
+  "versionCode": 2,
+  "versionName": "1.1.0",
   "apkUrl": "https://gitee.com/bao-wenjie-123/shitangcaipu/raw/master/menu-app-release.apk",
-  "changelog": "食堂菜单员工端首次发布：整周菜单展示、每日通知、自定义提醒时间、应用内更新"
+  "changelog": "1. 修复 App 端与网页端菜单不一致：App 改为从云端实时拉取已发布菜单，与网页端展示一致；2. 修复深色模式下节假日例外日期不可见问题"
 }
