@@ -29,10 +29,15 @@ object MenuCloudClient {
     /** SDK 使用的访问密钥请求头（见 cloud-service SDK 源码 PUBLISHABLE_KEY_HEADER） */
     private const val HEADER_ACCESS_KEY = "x-wb-webapp-access-key"
 
-    /** 拉取结果：本周 + 下周的日期->菜单映射 */
+    /** 拉取结果：本周 + 下周的日期->菜单映射，以及云端权威锚点 */
     data class CloudMenu(
         val current: Map<String, DayMenu>,
-        val next: Map<String, DayMenu>
+        val next: Map<String, DayMenu>,
+        /** 云端发布的当前周（周一 YYYY-MM-DD）。员工网页端展示的正是这一周，
+            App 必须以它为锚点，否则当管理端发布的周≠自然周时会出现"网页/App 不一致" */
+        val currentWeek: String,
+        /** 云端发布时间戳，用于判断数据是否变化（避免无谓重绘） */
+        val publishedAt: String
     )
 
     /**
@@ -62,7 +67,14 @@ object MenuCloudClient {
         val current = parseWeek(payload.optJSONObject("current"), currentMonday)
         val nextMonday = currentMonday?.plusDays(7)
         val next = parseWeek(payload.optJSONObject("next"), nextMonday)
-        CloudMenu(current = current, next = next)
+        // publishedAt 可能是 payload 内字段（ISO-8601）或为空，均作为数据版本标识
+        val publishedAt = payload.optString("publishedAt", "")
+        CloudMenu(
+            current = current,
+            next = next,
+            currentWeek = currentWeekStr,
+            publishedAt = publishedAt
+        )
     }
 
     /**

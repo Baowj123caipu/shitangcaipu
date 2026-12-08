@@ -56,6 +56,13 @@
             </intent-filter>
         </receiver>
 
+        <!-- 精确闹钟触发通知：由 AlarmManager.setAlarmClock 以显式 Intent 触发，
+             华为/鸿蒙后台冻结场景下最可靠的定时通知通道 -->
+        <receiver
+            android:name=".MenuAlarmReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
         <!-- 应用内更新：通过 FileProvider 暴露下载的 APK 供系统安装器读取 -->
         <provider
             android:name="androidx.core.content.FileProvider"

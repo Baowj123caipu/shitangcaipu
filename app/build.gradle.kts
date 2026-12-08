@@ -20,8 +20,8 @@ android {
         applicationId = "com.canteen.menu"
         minSdk = 24
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.3.1"
+        versionCode = 7
+        versionName = "1.4.0"
 
         // 测试渠道标识
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

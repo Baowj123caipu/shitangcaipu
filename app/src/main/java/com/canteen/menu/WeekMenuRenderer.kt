@@ -29,6 +29,20 @@ object WeekMenuRenderer {
         else -> "周日"
     }
 
+    /**
+     * 计算展示锚点：优先用云端发布的 currentWeek（与员工网页端展示的周完全一致），
+     * 云端无数据时才回退到手机今天。这样管理端发布哪一周，员工端（网页/App）就展示哪一周。
+     */
+    fun resolveAnchor(context: Context, fallback: LocalDate = LocalDate.now()): LocalDate {
+        val cw = MenuRepository(context).cloudCurrentWeek()
+        if (!cw.isNullOrBlank()) {
+            try {
+                return LocalDate.parse(cw, MenuRepository.DATE_FMT)
+            } catch (e: Exception) { /* 云端锚点异常时回退 */ }
+        }
+        return fallback
+    }
+
     /** 向容器填充本周（以 anchor 所在周为准）七天的菜单卡片 */
     fun renderWeek(context: Context, container: LinearLayout, anchor: LocalDate) {
         val monday = anchor.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -42,6 +56,11 @@ object WeekMenuRenderer {
             val dayMenu = allMenu[d.format(MenuRepository.DATE_FMT)]
             container.addView(buildDayCard(context, d, dayMenu, d == today))
         }
+    }
+
+    /** 以云端权威锚点渲染（推荐入口）：保证与管理端/员工网页端展示同一周 */
+    fun renderCurrentWeek(context: Context, container: LinearLayout) {
+        renderWeek(context, container, resolveAnchor(context))
     }
 
     /**
@@ -62,7 +81,8 @@ object WeekMenuRenderer {
             onError(e.message ?: "网络错误")
             return
         }
-        renderWeek(context, container, anchor)
+        // 拉取成功后用云端权威锚点重绘；无云端锚点时回退到调用方给的 anchor
+        renderWeek(context, container, resolveAnchor(context, anchor))
     }
 
     /** 构建单日菜单卡片；isToday 为 true 时高亮 */
