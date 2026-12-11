@@ -33,36 +33,77 @@ async function fetchJson(url, opts) {
   return text ? JSON.parse(text) : null;
 }
 
+const SHARECODE = 'U7NWY7QHZ7';
+const WEEKDAY_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+/* 北京时间「今天」 */
+function bjNow() {
+  return new Date(Date.now() + TZ_OFFSET);
+}
+
 /* 取北京时间「今天」的 MM/dd */
 function todayMMDD() {
-  const now = new Date(Date.now() + TZ_OFFSET);
+  const now = bjNow();
   const mm = String(now.getUTCMonth() + 1).padStart(2, '0');
   const dd = String(now.getUTCDate()).padStart(2, '0');
   return mm + '/' + dd;
 }
 
-/* 从 payload 里找今天的菜单，组装推送文案 */
+/* 今天星期几（北京时间） */
+function weekdayName() {
+  return WEEKDAY_CN[bjNow().getUTCDay()] || '';
+}
+
+/* 周末不推送（与安卓 App 的通知策略一致：仅工作日提醒） */
+function isWeekend() {
+  const w = bjNow().getUTCDay();
+  return w === 0 || w === 6;
+}
+
+/**
+ * 组装推送文案，格式与安卓 App 通知完全一致：
+ *   标题：今日食堂菜单（周五）
+ *   正文：菜A、菜B、菜C ｜ 汤：xx ｜ 主食：xx
+ * 返回 null 表示今天没有菜单，不发通知。
+ */
 function buildMessage(payload) {
   const today = todayMMDD();
   const days = (payload && payload.current && payload.current.days) || [];
-  let day = days.find(function(d) { return d && d.d === today; });
-  if (!day || day.pending) {
-    return {
-      title: '🍚 食堂菜谱',
-      body: '今天的菜单已更新，点击查看本周菜谱',
-      url: 'menu_h5.html?sharecode=U7NWY7QHZ7'
-    };
+  const day = days.find(function(d) { return d && d.d === today; });
+
+  const names = [];
+  let soup = '';
+  let staple = '';
+
+  if (day && !day.pending) {
+    if (Array.isArray(day.items) && day.items.length) {
+      /* 新结构：items 保留管理端的原始顺序与角色 */
+      day.items.forEach(function(it) {
+        if (!it || !it.name) return;
+        if (it.role === 'soup') soup = it.name;
+        else if (it.role === 'staple') staple = it.name;
+        else names.push(it.name);
+      });
+    } else {
+      /* 兼容旧 payload：main / sides / soup / staple */
+      if (day.main && day.main.name) names.push(day.main.name);
+      (day.sides || []).forEach(function(s) { if (s && s.name) names.push(s.name); });
+      if (day.soup && day.soup.name) soup = day.soup.name;
+      if (day.staple) staple = typeof day.staple === 'string' ? day.staple : day.staple.name;
+    }
   }
-  const parts = [];
-  if (day.main && day.main.name) parts.push('主菜：' + day.main.name);
-  const sides = (day.sides || []).map(function(s) { return s.name; }).filter(Boolean);
-  if (sides.length) parts.push('辅菜：' + sides.join('、'));
-  if (day.soup && day.soup.name) parts.push('汤：' + day.soup.name);
-  if (day.staple) parts.push('主食：' + (typeof day.staple === 'string' ? day.staple : day.staple.name));
+
+  if (!names.length) return null;
+
+  let body = names.join('、');
+  /* 汤名本身已含「汤」字时不再加前缀，避免出现「汤：汤」 */
+  if (soup) body += ' ｜ ' + (soup.indexOf('汤') !== -1 ? soup : '汤：' + soup);
+  if (staple) body += ' ｜ 主食：' + staple;
+
   return {
-    title: '🍚 今日午餐菜单',
-    body: parts.join('；') || '点击查看今日菜单',
-    url: 'menu_h5.html?sharecode=U7NWY7QHZ7'
+    title: '今日食堂菜单（' + weekdayName() + '）',
+    body: body,
+    url: 'index.html?sharecode=' + SHARECODE
   };
 }
 
@@ -79,6 +120,12 @@ function buildMessage(payload) {
     privateKey
   );
 
+  // 0) 周末不发（与 App 一致：只提醒工作日）
+  if (isWeekend()) {
+    console.log('今天是周末，跳过推送');
+    return;
+  }
+
   // 1) 读菜单
   const pubRows = await fetchJson(
     ENDPOINT + '/.cloud/database/rest/menu_publish?doc_key=eq.latest&select=payload',
@@ -89,6 +136,10 @@ function buildMessage(payload) {
     return;
   }
   const message = buildMessage(pubRows[0].payload);
+  if (!message) {
+    console.log('今天没有已发布的菜单，跳过推送');
+    return;
+  }
   const payloadStr = JSON.stringify(message);
   console.log('推送内容:', message.title, '|', message.body);
 
